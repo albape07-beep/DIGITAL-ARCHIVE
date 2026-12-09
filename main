@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARXIU DIGITAL — Spatial & Analytical Archive</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #111111;
+    --muted: #767676;
+    --border: #e5e5e5;
+    --font: "Helvetica Neue", Helvetica, Arial, -apple-system, BlinkMacSystemFont, sans-serif;
+    --fs: 12.5px;
+
+    /* Subtle categorical text colors on pure white */
+    --c-work: #1a4b84;      /* Denmark EHS / Site Operations */
+    --c-personal: #8a2b52;  /* Friends / Family / Partner */
+    --c-berlin: #2e6b4e;    /* Berlin / Erasmus / Social */
+    --c-art: #6b3fa0;       /* Artistic Research / Waiting / Code */
+    --c-meta: #666666;      /* Dates / Metrics / System */
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: var(--fs);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    height: 100%;
+    width: 100%;
+  }
+
+  /* Minimal Floating Top-Left Control Bar */
+  #hud {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    z-index: 1000;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #hud .title {
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg);
+    margin-right: 4px;
+  }
+
+  #hud input, #hud select, #hud button {
+    font-family: var(--font);
+    font-size: 12px;
+    color: var(--fg);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #cccccc;
+    padding: 2px 4px;
+    outline: none;
+    border-radius: 0;
+  }
+
+  #hud input:focus, #hud select:focus {
+    border-bottom-color: var(--fg);
+  }
+
+  #hud input {
+    width: 150px;
+  }
+
+  #hud button {
+    cursor: pointer;
+    border: 1px solid #d4d4d4;
+    padding: 2px 8px;
+    background: #ffffff;
+  }
+
+  #hud button:hover {
+    border-color: #111111;
+  }
+
+  #hud button.active {
+    background: #111111;
+    color: #ffffff;
+    border-color: #111111;
+  }
+
+  #hud .counter {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Subtle Legend Bottom-Left */
+  #legend {
+    position: fixed;
+    bottom: 12px;
+    left: 16px;
+    z-index: 900;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    background: rgba(255, 255, 255, 0.92);
+    padding: 3px 6px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  #legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  #legend i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+
+  /* Spatial Scatter Viewport */
+  #scatter-viewport {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: auto;
+    cursor: grab;
+    background: #ffffff;
+  }
+
+  #scatter-viewport:active {
+    cursor: grabbing;
+  }
+
+  #scatter-canvas {
+    position: relative;
+    width: 3400px;
+    height: 2200px;
+    background: #ffffff;
+  }
+
+  /* Faint Chronological & Thematic Axis Markers */
+  .axis-label {
+    position: absolute;
+    color: #b8b8b8;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .axis-line-h {
+    position: absolute;
+    left: 60px;
+    right: 60px;
+    height: 1px;
+    background: #f3f3f3;
+    pointer-events: none;
+  }
+
+  .axis-line-v {
+    position: absolute;
+    top: 60px;
+    bottom: 60px;
+    width: 1px;
+    background: #f3f3f3;
+    pointer-events: none;
+  }
+
+  /* Scattered Data Points — STRICTLY UNIFORM FONT SIZE */
+  .node {
+    position: absolute;
+    font-size: var(--fs);
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    padding: 1px 3px;
+    transition: opacity 0.15s ease, background-color 0.12s ease;
+    user-select: none;
+  }
+
+  .node:hover, .node.selected {
+    background: #f4f4f4;
+    text-decoration: underline;
+    z-index: 50;
+  }
+
+  .node.dimmed {
+    opacity: 0.13;
+  }
+
+  .node[data-theme="work"] { color: var(--c-work); }
+  .node[data-theme="personal"] { color: var(--c-personal); }
+  .node[data-theme="berlin"] { color: var(--c-berlin); }
+  .node[data-theme="art"] { color: var(--c-art); }
+  .node[data-theme="meta"] { color: var(--c-meta); }
+
+  /* Marginalia / Tooltip Inspector (Top-Right) */
+  #marginalia {
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    width: 340px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    background: rgba(255, 255, 255, 0.97);
+    border-left: 1px solid #d8d8d8;
+    padding: 8px 12px;
+    z-index: 1000;
+    display: none;
+  }
+
+  #marginalia.visible {
+    display: block;
+  }
+
+  #marginalia .m-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+  }
+
+  #marginalia .m-title {
+    font-weight: 600;
+  }
+
+  #marginalia .m-close {
+    cursor: pointer;
+    color: var(--muted);
+    border: none;
+    background: none;
+    font-size: 12px;
+    padding: 0 2px;
+  }
+
+  #marginalia .m-close:hover {
+    color: var(--fg);
+  }
+
+  #marginalia .m-row {
+    margin-bottom: 5px;
+    color: var(--fg);
+  }
+
+  #marginalia .m-label {
+    color: var(--muted);
+    display: inline-block;
+    min-width: 74px;
+  }
+
+  #marginalia .m-quote {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid #efefef;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #222222;
+  }
+
+  /* Analytical Index / Metrics Summary View */
+  #index-view {
+    display: none;
+    width: 100vw;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 64px 24px 60px 24px;
+    background: #ffffff;
+  }
+
+  #index-view.active {
+    display: block;
+  }
+
+  .index-container {
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+
+  .index-section {
+    margin-bottom: 32px;
+  }
+
+  .index-section h2 {
+    font-size: var(--fs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #111111;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+  }
+
+  .index-section p {
+    margin-bottom: 10px;
+    max-width: 76ch;
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px 24px;
+    margin-bottom: 16px;
+  }
+
+  .metric-line {
+    border-bottom: 1px solid #eeeeee;
+    padding: 4px 0;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .metric-line span:first-child {
+    color: var(--muted);
+  }
+
+  .metric-line span:last-child {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+
+  table.minimal-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--fs);
+    margin-top: 8px;
+  }
+
+  table.minimal-table th,
+  table.minimal-table td {
+    text-align: left;
+    padding: 5px 8px;
+    border-bottom: 1px solid #eeeeee;
+    vertical-align: top;
+  }
+
+  table.minimal-table th {
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 1px solid #cccccc;
+  }
+
+  .bar-inline {
+    display: inline-block;
+    height: 6px;
+    background: #111111;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+
+  .index-item-list {
+    columns: 2 340px;
+    column-gap: 32px;
+  }
+
+  .index-item {
+    break-inside: avoid;
+    padding: 4px 0;
+    border-bottom: 1px solid #f4f4f4;
+    cursor: pointer;
+  }
+
+  .index-item:hover {
+    background: #f9f9f9;
+  }
+
+  .tag-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+
+<!-- Minimal Floating Control Bar -->
+<div id="hud">
+  <span class="title">ARXIU DIGITAL</span>
+  <input type="text" id="searchInput" placeholder="filter keyword, person, quote..." aria-label="Filter archive">
+  <select id="themeFilter" aria-label="Filter by theme">
+    <option value="all">all themes (954+ entries)</option>
+    <option value="work">denmark ehs / site ops</option>
+    <option value="personal">personal / family / friends</option>
+    <option value="berlin">berlin / erasmus / nightlife</option>
+    <option value="art">artistic research / waiting / code</option>
+    <option value="meta">dates / metrics / anomalies</option>
+  </select>
+  <select id="yearFilter" aria-label="Filter by year">
+    <option value="all">all years (2025–2026)</option>
+    <option value="2025">2025</option>
+    <option value="2026">2026</option>
+  </select>
+  <button id="btnReset" title="Clear filters">reset</button>
+  <button id="btnViewToggle" title="Switch view">analytical index / metrics</button>
+  <span class="counter" id="matchCount"></span>
+</div>
+
+<!-- Marginalia Inspector -->
+<div id="marginalia" role="region" aria-label="Entry Details">
+  <div class="m-header">
+    <span class="m-title" id="mLabel">—</span>
+    <button class="m-close" id="mClose" title="Close marginalia">close [×]</button>
+  </div>
+  <div class="m-row"><span class="m-label">date / span:</span><span id="mDate">—</span></div>
+  <div class="m-row"><span class="m-label">source:</span><span id="mSource">—</span></div>
+  <div class="m-row"><span class="m-label">theme:</span><span id="mTheme">—</span></div>
+  <div class="m-row"><span class="m-label">frequency:</span><span id="mFreq">—</span></div>
+  <div class="m-row"><span class="m-label">context:</span><span id="mContext">—</span></div>
+  <div class="m-quote" id="mQuote">—</div>
+</div>
+
+<!-- Subtle Legend -->
+<div id="legend">
+  <span><i style="background:var(--c-work)"></i>denmark ehs / ops</span>
+  <span><i style="background:var(--c-personal)"></i>personal / relationships</span>
+  <span><i style="background:var(--c-berlin)"></i>berlin / erasmus</span>
+  <span><i style="background:var(--c-art)"></i>waiting / art / code</span>
+  <span><i style="background:var(--c-meta)"></i>dates / metrics / anomalies</span>
+  <span>· horizontal: chronological drift (2025 → 2026) · vertical: operational ↔ reflective</span>
+</div>
+
+<!-- Spatial Scatter View -->
+<div id="scatter-viewport">
+  <div id="scatter-canvas">
+    <!-- Faint Chronological Vertical Guides -->
+    <div class="axis-line-v" style="left: 240px;"></div>
+    <div class="axis-label" style="left: 248px; top: 58px;">mid-2025 · denmark deployment i</div>
+
+    <div class="axis-line-v" style="left: 980px;"></div>
+    <div class="axis-label" style="left: 988px; top: 58px;">late 2025 · transitions &amp; studio</div>
+
+    <div class="axis-line-v" style="left: 1720px;"></div>
+    <div class="axis-label" style="left: 1728px; top: 58px;">early–mid 2026 · denmark deployment ii</div>
+
+    <div class="axis-line-v" style="left: 2560px;"></div>
+    <div class="axis-label" style="left: 2568px; top: 58px;">late 2026 · berlin &amp; "while i am waiting"</div>
+
+    <!-- Faint Thematic Horizontal Bands -->
+    <div class="axis-line-h" style="top: 460px;"></div>
+    <div class="axis-label" style="left: 72px; top: 110px;">band i · industrial logistics, ehs audits &amp; water reports</div>
+
+    <div class="axis-line-h" style="top: 960px;"></div>
+    <div class="axis-label" style="left: 72px; top: 472px;">band ii · interpersonal threads, travel &amp; daily coordination</div>
+
+    <div class="axis-line-h" style="top: 1520px;"></div>
+    <div class="axis-label" style="left: 72px; top: 972px;">band iii · berlin erasmus life, dorm drama &amp; nightlife</div>
+
+    <div class="axis-label" style="left: 72px; top: 1532px;">band iv · artistic research ("while i am waiting"), code &amp; archive anomalies</div>
+  </div>
+</div>
+
+<!-- Analytical Index & Metrics Summary View -->
+<div id="index-view">
+  <div class="index-container">
+    <div class="index-section">
+      <h2>01 · Archive Quantitative Summary</h2>
+      <p>
+        Comprehensive synthesis of the <strong>ARXIU DIGITAL</strong> dataset spanning 12/02/2025 to 08/12/2026 across 13 chat export segments and handwritten/typed research notes centered on primary participant <strong>alba</strong> (albaperezvalls911@gmail.com).
+      </p>
+      <div class="metrics-grid">
+        <div class="metric-line"><span>parsed timestamped entries</span><span>954</span></div>
+        <div class="metric-line"><span>omitted media placeholders</span><span>552 (57.9%)</span></div>
+        <div class="metric-line"><span>textual / system entries</span><span>402 (42.1%)</span></div>
+        <div class="metric-line"><span>workplace / ehs entries</span><span>629 (65.9%)</span></div>
+        <div class="metric-line"><span>deleted messages</span><span>23 (2.4%)</span></div>
+        <div class="metric-line"><span>edited messages</span><span>11 (1.2%)</span></div>
+        <div class="metric-line"><span>avg daily water usage</span><span>30.65 bottles/day</span></div>
+        <div class="metric-line"><span>peak monthly volume</span><span>Aug 2026 (181 msgs)</span></div>
+      </div>
+    </div>
+
+    <div class="index-section">
+      <h2>02 · Top Contributors &amp; Channel Breakdown</h2>
+      <table class="minimal-table" id="contributorsTable">
+        <thead>
+          <tr>
+            <th>contributor / entity</th>
+            <th>role / domain</th>
+            <th>entries</th>
+            <th>share</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="index-section">
+      <h2>03 · Source Segments &amp; Chronological Windows</h2>
+      <table class="minimal-table" id="sourcesTable">
+        <thead>
+          <tr>
+            <th>thread / source</th>
+            <th>date span</th>
+            <th>entries</th>
+            <th>media omitted</th>
+            <th>classification</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="index-section">
+      <h2>04 · Extracted Entities, Quotes, Dates &amp; Anomalies Index (Click to Inspect)</h2>
+      <div class="index-item-list" id="allItemsList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ARCHIVE_DATA = [
+  // --- DENMARK WORKPLACE / EHS OPS (work) ---
+  {
+    id: "w-01",
+    label: "NN25L_Team Safety → Team Tscherning 🍀🍀🍀",
+    theme: "work",
+    year: "2025",
+    date: "12/02/2025 – 31/08/2026",
+    source: "WhatsApp Group Export (Segment 1)",
+    freq: "513 entries (311 media omitted, 202 text)",
+    context: "Primary Denmark EHS operational channel involving Tscherning, Exyte, and NN; alba promoted to group admin on 12/07/2025.",
+    quote: "12/7/25, 9:58 - Ara ets administrador\n12/9/25, 15:54 - alba: hi! I just wanted to say goodbye and thank you for the time shared in team safety, the best team..."
+  },
+  {
+    id: "w-02",
+    label: "DAILY WATER REPORT · avg 30.65 bottles/day",
+    theme: "work",
+    year: "2026",
+    date: "05/09/2025 – 25/08/2026",
+    source: "Team Tscherning Group & Notebook Logs",
+    freq: "20+ parsed reports (range: 7 to 51 bottles/day)",
+    context: "Standard storage capacity tracked at 120 units (briefly 134/134 on 17/8/26). Lowest usage: 7 bottles (14/7/26); peak usage: 51 bottles (23/7/26 & 5/9/25).",
+    quote: "*D A I L Y  W A T E R  R E P O R T*\nWW 36.4 RECEIVED: 0 USED: 51 STORAGE: (104/120)\nWW: 31.1 RECEIVED: 110 USED: 34 STORAGE: 127/120"
+  },
+  {
+    id: "w-03",
+    label: "Fire Extinguisher Audit · 88 active / 14 expired / 25 abandoned",
+    theme: "work",
+    year: "2026",
+    date: "15/07/2026 – 24/08/2026",
+    source: "Team Tscherning Group (bruno, James, Anny)",
+    freq: "6 full inventory snapshots",
+    context: "Logged across PRO 1, PRO-2, CUB, and Warehouse. By 24/8/26: 78 Dry powder, 8 Foam, 2 multiusers foam/lithium, 0 CO2, plus 5 trolleys.",
+    quote: "18/8/26, 10:20 - bruno: 78 Dry powder · 0 CO2 · 8 Foam · 2 multiusers foam/lithium | ❌ Expired: 10 Dry powder, 3 Lithium, 1 Foam | Abandoned: 3 co2, 22 dry powder"
+  },
+  {
+    id: "w-04",
+    label: "Head of EHS Exyte praised you today",
+    theme: "work",
+    year: "2026",
+    date: "13/08/2026",
+    source: "Team Tscherning Group",
+    freq: "1 commendation log",
+    context: "External client audit feedback regarding first aid station maintenance across the site.",
+    quote: "Head of EHS Exyte praised you today. He has never seen a first aid station that wasn´t updated."
+  },
+  {
+    id: "w-05",
+    label: "By law is not allowed to use stairs for equipment",
+    theme: "work",
+    year: "2026",
+    date: "18/08/2026",
+    source: "Team Tscherning Group (Edith trabajo H)",
+    freq: "Pinned compliance directive",
+    context: "Site-wide safety enforcement prohibiting storage of materials and equipment on staircases.",
+    quote: "By law is not allowed to use stairs, staircases for keeping any Equipment."
+  },
+  {
+    id: "w-06",
+    label: "Oil spill #8 in warehouse found it!!! Ask Pablo",
+    theme: "work",
+    year: "2025",
+    date: "05/09/2025, 12:56",
+    source: "Team Tscherning Group (Edith & Lorena)",
+    freq: "4 messages",
+    context: "Locating missing spill kit #8 in the warehouse and printing replacement oil spill signage.",
+    quote: "5/9/25, 12:56 - Edith trabajo H: Oil spil #8 in warehouse found it!!! Ask Pablo\n5/9/25, 13:04 - alba: We will now put it in their place and send you the numbers of oil spill signs that you have to print, thank you!"
+  },
+  {
+    id: "w-07",
+    label: "E house 1, transformer room (West Road)",
+    theme: "work",
+    year: "2025",
+    date: "11/09/2025, 10:46–14:42",
+    source: "Team Tscherning Group (oriol, Edith, James)",
+    freq: "6 messages",
+    context: "Geolocating fire extinguisher numbers 267–269 near South Gate opposite PRO 1.",
+    quote: "It is the last building before the south gate, or first building from south gate, opposite pro 1. It is called the E house 1, transformer room"
+  },
+  {
+    id: "w-08",
+    label: "NOVO will complain if units are still on the floor",
+    theme: "work",
+    year: "2026",
+    date: "30/01/2026, 09:40",
+    source: "Team Tscherning Group (Edith trabajo H)",
+    freq: "2 directives",
+    context: "Client compliance warning requiring floor-standing extinguishers to be mounted on poles with control sheets, plus WFI/CIP inspection in CUB basement PL01.",
+    quote: "@bruno Take care of the unit. Make sure to place it in a pole with a new number and control sheets, please. @alba tell Bruno where this unit is. NOVO will complain to us if the units are still on the floor."
+  },
+  {
+    id: "w-09",
+    label: "Dalgas just broke the pipe again (Building 50.3)",
+    theme: "work",
+    year: "2026",
+    date: "21/07/2026 – 27/08/2026",
+    source: "Team Tscherning Group (haslundflemming feina)",
+    freq: "5 messages",
+    context: "Pipe rupture requiring emergency water delivery, water testing in 50.3, and 'dont drink the water' signage until cleared.",
+    quote: "21/7/26, 13:07 - haslundflemming feina: Dalgas just broke the pipe again. I need signs and if needed water in 50.3. Tomorrow deliver water there"
+  },
+  {
+    id: "w-10",
+    label: "SAFETY STAIR SIGNS · 72 total across site",
+    theme: "work",
+    year: "2026",
+    date: "27/07/2026, 08:26–08:32",
+    source: "Team Tscherning Group (James trabajo)",
+    freq: "4 inventory posts",
+    context: "Signage audit breakdown: PRO 1 (40), PRO 2 (24), CUB (4), Warehouse (4).",
+    quote: "SAFETY STAIR SIGNS PRO 1: Basement 8, Ground floor 8, Mezzanine 8, WOC 8, 2nd floor 8 (TOTAL 40) · PRO 2 TOTAL 24 · CUB TOTAL 4 · WAREHOUSE TOTAL 4"
+  },
+  {
+    id: "w-11",
+    label: "Someone stole the yellow bucket on this station",
+    theme: "work",
+    year: "2026",
+    date: "29/07/2026, 07:46",
+    source: "Team Tscherning Group (+45 50 76 20 57 & James)",
+    freq: "2 messages",
+    context: "Missing safety station equipment; team agreed to search for one day before replacing.",
+    quote: "29/7/26, 7:46 - +45 50 76 20 57: Someone stole the yellow bucket on this station\n29/7/26, 7:50 - James trabajo: We will look for it for the whole day, if we don't find it by tomorrow then we can replace it with a new one"
+  },
+  {
+    id: "w-12",
+    label: "11.5 pallets brickwater + 2 pallets in blue container",
+    theme: "work",
+    year: "2026",
+    date: "29/07/2026 & 12/08/2026",
+    source: "Team Tscherning Group (bruno & James trabajo)",
+    freq: "4 messages",
+    context: "Emergency reserve brickwater stock stored in Laydown South and the blue delivery container.",
+    quote: "11 and a half pallets of brickwater in laydown south · 2 pallets of brickwater in blue container"
+  },
+  {
+    id: "w-13",
+    label: "The DWEA are on site! (Danish Working Environment Authority)",
+    theme: "work",
+    year: "2026",
+    date: "05/08/2026, 10:30",
+    source: "Team Tscherning Group (James trabajo)",
+    freq: "1 site-wide alert",
+    context: "Regulatory inspection warning covering working at height (MEWPs, ladders, hop-ups), manual handling, and dust-generating activities.",
+    quote: "*The DWEA are on site!* Please take a moment to review all high-risk activities before starting work, including: Working at height (MEWPs, ladders, hop-ups) Manual handling Dust-generating activities"
+  },
+  {
+    id: "w-14",
+    label: "Two 2023 defibrillators calibrated before 28-10-2026",
+    theme: "work",
+    year: "2026",
+    date: "28/08/2026, 10:20",
+    source: "Team Tscherning Group (Edith trabajo H)",
+    freq: "1 pinned compliance task",
+    context: "AED calibration deadline coordinated with Securitas for PRO-1 / PRO-02 Stair 4.",
+    quote: "On Monday @James trabajo check about the two defibrillator sfrom (2023) must be calibrated before 28-10-2026 (by Securitas & i PRO-1/ PRO-02 stair 4."
+  },
+  {
+    id: "w-15",
+    label: "PRO1 Zone Map · Tank Hall, WOC & 2nd Floor L1/L2",
+    theme: "work",
+    year: "2026",
+    date: "04/09/2026, 11:54",
+    source: "Source 11 (alba)",
+    freq: "18 mapped sub-zones",
+    context: "Structured spatial checklist of PRO1 rooms including PB1-WOC-Central L1 (flagged with exclamation mark) and IDF/Electrical rooms.",
+    quote: "PRO1: GF AND FF (PB1-GF Tank Hall L1/L2, Upper Tank Hall, Electrical Room) · WOC (Central L1 ❗, Central L2, South Racetrack L1) · 2N FLOOR (East/West Side L1/L2)"
+  },
+  {
+    id: "w-16",
+    label: "haslundflemming feina · Direct Management & Absences",
+    theme: "work",
+    year: "2025",
+    date: "20/08/2025 – 30/09/2026",
+    source: "Direct Message (Segment 4)",
+    freq: "15 entries",
+    context: "Early morning shift messages (05:19 & 05:43) reporting menstrual pain absence (20/8/25) and train delay with Oriol (25/8/25), plus group re-additions.",
+    quote: "20/8/25, 05:19 - alba: Good morning Flemming, I won't be able to come to work today due to severe menstrual pain..."
+  },
+  {
+    id: "w-17",
+    label: "Lorena dinamarca · 61-photo upload burst",
+    theme: "work",
+    year: "2025",
+    date: "08/07/2025 – 30/07/2025",
+    source: "Direct Message (Segment 8)",
+    freq: "78 entries (63 media omitted)",
+    context: "Peer workplace coordination in Spanish, opening with a 61-image batch between 09:56 and 11:24 on 8/7/25.",
+    quote: "08/07/2025, 09:56–11:24 — 61 consecutive <Fitxers multimèdia omesos> entries exchanged with Lorena dinamarca."
+  },
+  {
+    id: "w-18",
+    label: "WOC training in inductionroom 13:00 & weekly assetlist",
+    theme: "work",
+    year: "2026",
+    date: "13/07/2026, 12:38–12:46",
+    source: "Team Tscherning Group (Flemming & Anny)",
+    freq: "4 messages",
+    context: "Confirmation that asset lists are updated every Monday and scheduling of WOC induction training.",
+    quote: "13/7/26, 12:42 - haslundflemming feina: @alba WOC training tomorrow in the inductionroom 13:00\n13/7/26, 12:45 - Anny feina: Yes, We do it every Monday."
+  },
+  {
+    id: "w-19",
+    label: "Dansk kildevand · 100 bottles in the system",
+    theme: "work",
+    year: "2026",
+    date: "31/08/2026, 07:11",
+    source: "Team Tscherning Group (Edith trabajo H)",
+    freq: "1 delivery confirmation",
+    context: "Final logged supply delivery in the group chat segment.",
+    quote: "Good morning Team. Hope you have enjoyed your weekend 🍀 - Dansk kildevand 100 bottles comes today. Is in the system. 👍"
+  },
+
+  // --- PERSONAL / FRIENDS / FAMILY / PARTNER (personal) ---
+  {
+    id: "p-01",
+    label: "iri💗💗💗💗 · 116-entry single-day photo dump",
+    theme: "personal",
+    year: "2025",
+    date: "01/11/2025 – 04/07/2026",
+    source: "Direct Message (Source 2 & Segment 9)",
+    freq: "145+ entries (77.2% media omitted)",
+    context: "High-frequency personal exchange in Catalan; includes 94 media items sent by alba in 31 minutes on 2/11/25, Zurich museum/roaming chat, sushi making, and paragliding.",
+    quote: "3/7/26–4/7/26: 'he pillat un altre cop el fong' · 'avui em tiro amb parapent'"
+  },
+  {
+    id: "p-02",
+    label: "Mont novia · Bookbinding, '300 euros' & cursor worm",
+    theme: "personal",
+    year: "2025",
+    date: "08/12/2025 – 12/07/2026",
+    source: "Direct Message (Source 9 & Segment 10)",
+    freq: "39+ entries",
+    context: "Close personal/creative collaboration in Catalan: discussing bookbinding without tape ('es veurà com el relleu'), sculpture/sound art exhaustion, a 250–300€ expense shock, and testing a Processing/p5.js face-tracking cursor ('Es un cuc').",
+    quote: "8/12/25, 17:32 - Mont novia: Estic molt desquiciada i cansada\n15/12/25, 22:58 - Mont novia: Es un cuc\n30/6/26 - 300 euros / quina puta barbaritat"
+  },
+  {
+    id: "p-03",
+    label: "dani (+54 9 11 3118-5850) · Spare concert ticket & voseo",
+    theme: "personal",
+    year: "2025",
+    date: "08/08/2025 – 09/08/2025",
+    source: "Direct Message (Segment 5)",
+    freq: "51 entries (43 text, 8 media)",
+    context: "Banter in Spanish/Catalan with Argentine friend; alba offers a spare concert ticket (entry before 18:00 with Pablo and juli), declined due to Dani's first in-person date. Includes Pablito Rengøring Lpieza.vcf.",
+    quote: "sha casi ni se nota que sos argentino · a esta chica recién la voy a conocer hoy en persona"
+  },
+  {
+    id: "p-04",
+    label: "roger dinamarca Barrera · Almuerzo & 3 berenjenas",
+    theme: "personal",
+    year: "2026",
+    date: "01/04/2026 – 14/04/2026",
+    source: "Direct Message (Source 7 / Segment 3)",
+    freq: "22 entries",
+    context: "34 rapid media uploads on 1/4/26 followed by organizing a Saturday lunch (14:00–17:00) with Berta, Adolfo (working on thesis after 18:00), and marcos.",
+    quote: "4/4/26, 12:42 - roger dinamarca Barrera: Alba! Una consulta … ustedes traen berenjenas también? O compramos todas de una vez?\n4/4/26, 13:11 - alba: sii traemos 3"
+  },
+  {
+    id: "p-05",
+    label: "Oliver dinamarca · Oriol's partner & sofa in trailer",
+    theme: "personal",
+    year: "2025",
+    date: "03/07/2025 – 24/08/2025",
+    source: "Direct Message (Segment 13)",
+    freq: "4 entries",
+    context: "Practical housing/moving logistics in Denmark: storing a sofa in Oliver's trailer and inquiring about a vacuum.",
+    quote: "3/7/25 - alba introduces herself as 'Oriol's partner' to store a sofa in Oliver's trailer; 24/8/25 asks about a vacuum."
+  },
+  {
+    id: "p-06",
+    label: "oriol pixaportes ❤️ · Co-worker & partner",
+    theme: "personal",
+    year: "2025",
+    date: "12/02/2025 – 12/09/2025",
+    source: "Team Tscherning Group & DMs",
+    freq: "32 group entries",
+    context: "Appears both in operational safety logs (E house 1, Daily Water Reports) and personal references (commuting by train with alba, sofa move).",
+    quote: "11/9/25, 10:46 - oriol pixaportes ❤️: West Road / E house 1"
+  },
+  {
+    id: "p-07",
+    label: "ruti & lareta😽 · Post-Denmark & January visit plans",
+    theme: "personal",
+    year: "2026",
+    date: "Oct – 08/12/2026",
+    source: "Direct Messages (Segment 11)",
+    freq: "14 entries in Dec 2026",
+    context: "Late-2026 personal check-ins; lareta asks about visiting Germany in January after exams finish.",
+    quote: "07/12/2026 – 08/12/2026: 14-message catch-up thread (10 media omitted, 4 text lines)."
+  },
+
+  // --- BERLIN / ERASMUS / SOCIAL (berlin) ---
+  {
+    id: "b-01",
+    label: "raquel berlin · Studio prototype, Freddie & London MA",
+    theme: "berlin",
+    year: "2026",
+    date: "31/10/2026 – 06/12/2026",
+    source: "Direct Message (Source 8 & Segment 12)",
+    freq: "68 entries on 31/10 + Nov/Dec threads",
+    context: "Erasmus life in Berlin: Halloween rave ('we are in a rave'), website prototyping until 20:00, romantic tension with Freddie, borrowing money (IBAN PT50003503960069854883007), and admission to a London MA.",
+    quote: "17/11/26, 13:58 - raquel berlin: Tomorrow after lunch im going out with freddie 👀👀\n25/11/26: I got the entrance For the london MA that i applied And now I don have the money for it"
+  },
+  {
+    id: "b-02",
+    label: "zofia erasmus berlin · Dorm 'pumpkin gate' & flea market",
+    theme: "berlin",
+    year: "2026",
+    date: "Oct – Nov 2026",
+    source: "Berlin Student Chat",
+    freq: "Recurring Oct–Nov 2026",
+    context: "Student residence drama ('pumpkin gate'), etching and bookbinding classes, and planning a clothing swap / flea market trip on 14/11/26 (leaving 13:00).",
+    quote: "17/11/26, 13:59 - raquel berlin: HAHAHAHA yesss zofia and i were talking about it"
+  },
+  {
+    id: "b-03",
+    label: "we are in a rave (Halloween 31/10/26)",
+    theme: "berlin",
+    year: "2026",
+    date: "31/10/2026, 01:03–17:06",
+    source: "raquel berlin (Segment 12)",
+    freq: "68 entries in single day",
+    context: "49 media files exchanged between 01:03 and 01:52 (requesting HD video), followed by afternoon rave check-in.",
+    quote: "31/10/26, 16:46 - alba: we are in a rave"
+  },
+  {
+    id: "b-04",
+    label: "I left i runaway a bit early im coming home now",
+    theme: "berlin",
+    year: "2026",
+    date: "17/11/2026, 19:24–19:42",
+    source: "raquel berlin (Source 8)",
+    freq: "4 messages",
+    context: "Evening university studio schedule overlap in Berlin.",
+    quote: "17/11/26, 19:24 - alba: we are in uni now · are you in class?\n17/11/26, 19:42 - raquel berlin: Alooo · I left i runaway a bit early im coming home now"
+  },
+
+  // --- ARTISTIC RESEARCH / WAITING / CODE (art) ---
+  {
+    id: "a-01",
+    label: "WHILE I AM WAITING · 'Between two places and two dates'",
+    theme: "art",
+    year: "2026",
+    date: "2026 (Berlin Residency)",
+    source: "Handwritten Notebook (Sources 1 & 3)",
+    freq: "4 handwritten pages (Catalan & English)",
+    context: "Artistic project synopsis exploring migration, displacement between home, Copenhagen, and Berlin, and inhabiting waiting as an active condition.",
+    quote: "\"Between two places and two dates I permanently inhabit waiting.\"\nRather than documenting what I am waiting for, the work records everything that happens while I wait."
+  },
+  {
+    id: "a-02",
+    label: "el cos · 'El cos és el lloc on l'obra passa'",
+    theme: "art",
+    year: "2026",
+    date: "2026 (Berlin Notebook)",
+    source: "Handwritten Notebook (Source 1, pp. 1–2)",
+    freq: "2 handwritten pages in Catalan",
+    context: "Philosophical reflection on physical continuity across territories: family home, Copenhagen with partner, and Berlin student dorm.",
+    quote: "El cos apareix com l'única continuïtat física entre els dos territoris que evito. El cos és el lloc on l'obra passa. Jo sóc diferent a casa amb la família, a Copenhague vivint amb la meva parella, o a Berlín, en una residència estudiant."
+  },
+  {
+    id: "a-03",
+    label: "Referents conceptuals · Bergson, Baraitser & Ghassan Hage",
+    theme: "art",
+    year: "2026",
+    date: "2026 (Berlin Notebook)",
+    source: "Handwritten Notebook (Source 3, pp. 1–2)",
+    freq: "3 theoretical citations",
+    context: "Theoretical framework grounding 'While I Am Waiting': Henri Bergson (la durada), Lisa Baraitser (Enduring Time, 2017), and Ghassan Hage (Waiting, 2009).",
+    quote: "1. Henri Bergson (concepte de la durada)\n2. Lisa Baraitser: Enduring Time (2017)\n3. Ghassan Hage: Waiting (2009) — Que passa quan el futur condiciona la manera com vivim el present?"
+  },
+  {
+    id: "a-04",
+    label: "CÀMERA EXTERNA TAPO · Python OpenCV RTSP script",
+    theme: "art",
+    year: "2026",
+    date: "13/05/2026, 10:28",
+    source: "Source 2 (alba)",
+    freq: "1 code snippet",
+    context: "Behavioral observation script ('Informe conductual') capturing RTSP stream from Tapo camera, uploading to cloud, and generating FPDF reports.",
+    quote: "import cv2, time, os, threading from fpdf import FPDF from ia_engine import pujar_foto_al_nuvol, generar_super_informe\nORIGEN_CAMERA = \"rtsp://alba.pe:123ALpe4@10.35.166.85:554/stream1\""
+  },
+  {
+    id: "a-05",
+    label: "noel amic marcusgaltus · Clawdbot / [xato] AI on WhatsApp",
+    theme: "art",
+    year: "2026",
+    date: "25/02/2026 – 26/02/2026",
+    source: "Source 6 & Segment 2",
+    freq: "28 messages",
+    context: "alba ('l'amiga d'en marc') seeks Python/coding help; Noel demonstrates an autonomous WhatsApp bot ('clawdbot' / '[xato]') trained to generate La Salle university PDFs.",
+    quote: "26/2/26, 16:14 - noel amic marcusgaltus: [xato]: Sí! Aquí estic 👋 Què necessites?\n26/2/26, 16:17 - noel amic marcusgaltus: [xato]: Clar! El Noel m'ha ensenyat a crear documents acadèmics per La Salle."
+  },
+  {
+    id: "a-06",
+    label: "Raspberry Pi + Thermal Printer + Linux +250-page Catalan Guide",
+    theme: "art",
+    year: "2026",
+    date: "26/02/2026",
+    source: "Source 6 (Prompt Draft)",
+    freq: "1 detailed specification block",
+    context: "Prompt engineering specification requesting a step-by-step Catalan university-format manual (250+ pages) for non-technical users to build a Raspberry Pi & printer installation from scratch.",
+    quote: "necessito un document pdf en format universitat perque una sense coneixements tecnics sigui capaç de crear aquest projecte. desde zero... llista compra + hardware... raspberry... com conectar la impresora... +250 pagines. Ha d'estar en català."
+  },
+  {
+    id: "a-07",
+    label: "popMatrix(); } · Processing / p5.js Face-Cursor Prototype",
+    theme: "art",
+    year: "2025",
+    date: "15/12/2025, 22:40–23:06",
+    source: "Source 9 (alba & Mont novia)",
+    freq: "52 messages",
+    context: "Live remote debugging of a Processing sketch on Mont's Asus TUF Gaming F16 where a tiny worm-like cursor tracks faces in an image.",
+    quote: "15/12/25, 22:59 - alba: prova de posar una cara el teu pare o qui sigui o una foto duna cara que ni hagin dues aviam que"
+  },
+
+  // --- DATES / METRICS / ANOMALIES (meta) ---
+  {
+    id: "m-01",
+    label: "57.9% Omitted Media (<Fitxers multimèdia omesos>)",
+    theme: "meta",
+    year: "2025",
+    date: "2025–2026 Archive-Wide",
+    source: "Quantitative Audit (All Segments)",
+    freq: "552 of 954 timestamped entries",
+    context: "Visual inspection logs, safety board photos, and personal photo dumps stripped during text-only WhatsApp export.",
+    quote: "<Fitxers multimèdia omesos> — Highest density in Lorena dinamarca (80.8%) and iri💗💗💗💗 (77.2%)."
+  },
+  {
+    id: "m-02",
+    label: "August 2026 · Peak Activity Month (181 entries / 19.0%)",
+    theme: "meta",
+    year: "2026",
+    date: "01/08/2026 – 31/08/2026",
+    source: "Temporal Distribution Metric",
+    freq: "181 entries",
+    context: "Highest monthly message density across the entire archive, driven by daily FE counts, water deliveries, and DWEA inspection prep.",
+    quote: "August 2026 accounts for 19.0% of all parsed messages, followed by July 2025 (137) and July 2026 (129)."
+  },
+  {
+    id: "m-03",
+    label: "Water Receipt Discrepancy · 80 vs 73 bottles",
+    theme: "meta",
+    year: "2026",
+    date: "27/01/2026, 07:54–08:11",
+    source: "Team Tscherning Group (Anny vs James)",
+    freq: "2 conflicting entries",
+    context: "Operational log anomaly where James corrected Anny's water delivery count 17 minutes after posting.",
+    quote: "27/1/26, 7:54 - Anny feina: RECEIVED: 80\n27/1/26, 8:11 - James trabajo: Anny we received 73 yesterday, not 80"
+  },
+  {
+    id: "m-04",
+    label: "Expired FE Arithmetic Mismatch · Header 16 vs Sum 14",
+    theme: "meta",
+    year: "2026",
+    date: "13/08/2026 – 14/08/2026",
+    source: "Team Tscherning Group (Luci & Anny)",
+    freq: "1 edited report anomaly",
+    context: "Sub-item counts (10 Dry powder + 3 Lithium + 1 Foam = 14) do not match the header line '❌ Expired = 16'.",
+    quote: "❌ Expired = 16 · 10 Dry powder · 3 Lithium · 1 Foam · TOTAL: 116 <Aquest missatge s'ha editat>"
+  },
+  {
+    id: "m-05",
+    label: "CCTV Trailer Hit · Dansk Kildevand driver (Nacir)",
+    theme: "meta",
+    year: "2026",
+    date: "30/07/2026",
+    source: "Team Tscherning Group (haslundflemming feina)",
+    freq: "1 incident log",
+    context: "Site safety/property incident documented via CCTV and photographs when a water delivery driver struck the water trailer.",
+    quote: "Flemming flagged CCTV/photo evidence of a Dansk Kildevand driver (Nacir) hitting the site water trailer."
+  },
+  {
+    id: "m-06",
+    label: "Truncated Export Artifact · Ends mid-word 'boug'",
+    theme: "meta",
+    year: "2026",
+    date: "12/07/2026, 20:18",
+    source: "Mont novia (Segment 10)",
+    freq: "1 file boundary anomaly",
+    context: "Confirms hard file truncation at the end of the exported text segment.",
+    quote: "12/7/26, 20:18 - alba: boug [end of file]"
+  },
+  {
+    id: "m-07",
+    label: "90-Day Disappearing Messages Enabled (Glyn & Miguel)",
+    theme: "meta",
+    year: "2026",
+    date: "16/07/2026 & 17/09/2026",
+    source: "Segments 6 & 7",
+    freq: "2 threads affected",
+    context: "Explains minimal message retention (5 and 14 entries respectively) in chats with Glyn (+45 53 36 62 50) and Miguel dinamarca.",
+    quote: "90-day disappearing message timer activated on 16/7/26 (Miguel dinamarca) and 17/9/26 (Glyn)."
+  },
+  {
+    id: "m-08",
+    label: "Rotational Departure & Re-entry Cycle (3 Deployments)",
+    theme: "meta",
+    year: "2025",
+    date: "10/07/2025 → 12/09/2025 → 21/01/2026 → 06/02/2026 → 13/07/2026",
+    source: "Team Tscherning Group System Logs",
+    freq: "5 membership events",
+    context: "Tracks alba's exact rotational windows in Denmark via WhatsApp group join/leave timestamps.",
+    quote: "Joined 10/7/25 · Left 12/9/25 (17:16) · Re-added 21/1/26 (07:06) · Left 6/2/26 ('We will miss you again! 🥹') · Re-added 13/7/26 (09:57)."
+  }
+];
+
+const CONTRIBUTORS = [
+  { name: "alba", role: "Primary Subject / EHS Admin / Artist", count: 318, share: "33.3%" },
+  { name: "Anny feina", role: "Denmark EHS Colleague", count: 97, share: "10.2%" },
+  { name: "bruno", role: "Denmark EHS / FE Audits", count: 85, share: "8.9%" },
+  { name: "Edith trabajo H", role: "EHS Supervisor / Coordinator", count: 71, share: "7.4%" },
+  { name: "Luci cope feina", role: "Denmark EHS Colleague", count: 64, share: "6.7%" },
+  { name: "James trabajo", role: "Denmark EHS / Signage & Stock", count: 52, share: "5.5%" },
+  { name: "haslundflemming feina", role: "Site Manager (Flemming)", count: 42, share: "4.4%" },
+  { name: "iri💗💗💗💗", role: "Close Friend (Catalan)", count: 37, share: "3.9%" },
+  { name: "Lorena dinamarca", role: "Denmark Peer (Spanish)", count: 34, share: "3.6%" },
+  { name: "oriol pixaportes ❤️", role: "Partner & Site Colleague", count: 32, share: "3.4%" }
+];
+
+const SOURCES_SUMMARY = [
+  { name: "NN25L_Team Safety / Team Tscherning 🍀🍀🍀", span: "12/02/25 – 31/08/26", total: 513, media: "311 (60.6%)", type: "Workplace / EHS Ops" },
+  { name: "iri💗💗💗💗", span: "01/11/25 – 04/07/26", total: 145, media: "112 (77.2%)", type: "Personal / Social" },
+  { name: "Lorena dinamarca", span: "08/07/25 – 30/07/25", total: 78, media: "63 (80.8%)", type: "Workplace / Peer" },
+  { name: "raquel berlin", span: "31/10/26 – 06/12/26", total: 68, media: "49 (72.1%)", type: "Berlin / Erasmus" },
+  { name: "+54 9 11 3118-5850 (dani)", span: "08/08/25 – 09/08/25", total: 51, media: "8 (15.7%)", type: "Personal / Social" },
+  { name: "Mont novia", span: "08/12/25 – 12/07/26", total: 39, media: "16 (41.0%)", type: "Personal / Creative" },
+  { name: "roger dinamarca Barrera", span: "01/04/26 – 14/04/26", total: 22, media: "8 (36.4%)", type: "Social / Denmark" },
+  { name: "haslundflemming feina", span: "20/08/25 – 30/09/26", total: 15, media: "1 (6.7%)", type: "Workplace / Mgmt" },
+  { name: "ruti", span: "07/12/26 – 08/12/26", total: 14, media: "10 (71.4%)", type: "Personal / Social" },
+  { name: "Miguel dinamarca", span: "16/07/26 – 02/10/26", total: 14, media: "5 (35.7%)", type: "Social / Denmark" },
+  { name: "noel amic marcusgaltus ([xato])", span: "25/02/26 – 26/02/26", total: 6, media: "1 (16.7%)", type: "Coding / AI Bot" },
+  { name: "+45 53 36 62 50 (Glyn)", span: "17/09/26", total: 5, media: "0 (0.0%)", type: "Workplace / Admin" },
+  { name: "Oliver dinamarca", span: "03/07/25 – 24/08/25", total: 4, media: "0 (0.0%)", type: "Logistics / Housing" },
+  { name: "Handwritten Notebook ('While I Am Waiting')", span: "2026 (Berlin)", total: "4 pp.", media: "Manuscript", type: "Artistic Research" }
+];
+
+// Deterministic spatial coordinates (left-to-right chronological, top-to-bottom thematic bands)
+const COORDINATES = {
+  "w-01": [260, 150],  "w-06": [480, 210],  "w-07": [620, 275],  "w-16": [410, 330],
+  "w-17": [290, 390],  "w-08": [1320, 175], "w-18": [1760, 225], "w-02": [1890, 145],
+  "w-09": [1960, 290], "w-10": [2080, 345], "w-11": [2140, 205], "w-12": [2210, 405],
+  "w-13": [2280, 260], "w-03": [2350, 165], "w-04": [2390, 320], "w-05": [2440, 380],
+  "w-14": [2490, 235], "w-19": [2540, 145], "w-15": [2610, 300],
+
+  "p-05": [280, 540],  "p-03": [470, 620],  "p-06": [580, 710],  "p-01": [1040, 560],
+  "p-02": [1160, 690], "p-04": [1540, 610], "p-07": [2880, 580],
+
+  "b-03": [2620, 1050], "b-02": [2740, 1170], "b-01": [2840, 1290], "b-04": [2960, 1410],
+
+  "a-07": [1120, 1620], "a-05": [1420, 1710], "a-06": [1490, 1830], "a-04": [1680, 1640],
+  "a-01": [2640, 1610], "a-02": [2760, 1730], "a-03": [2870, 1850],
+
+  "m-08": [360, 840],  "m-01": [880, 880],  "m-06": [1640, 830], "m-03": [1360, 425],
+  "m-07": [2020, 860], "m-05": [2160, 440], "m-02": [2320, 820], "m-04": [2410, 440]
+};
+
+const canvas = document.getElementById("scatter-canvas");
+const viewport = document.getElementById("scatter-viewport");
+const marginalia = document.getElementById("marginalia");
+const searchInput = document.getElementById("searchInput");
+const themeFilter = document.getElementById("themeFilter");
+const yearFilter = document.getElementById("yearFilter");
+const matchCount = document.getElementById("matchCount");
+const btnReset = document.getElementById("btnReset");
+const btnViewToggle = document.getElementById("btnViewToggle");
+const indexView = document.getElementById("index-view");
+
+let selectedId = null;
+let isIndexView = false;
+
+function renderNodes() {
+  ARCHIVE_DATA.forEach((item) => {
+    const el = document.createElement("div");
+    el.className = "node";
+    el.dataset.id = item.id;
+    el.dataset.theme = item.theme;
+    el.dataset.year = item.year;
+    el.textContent = item.label;
+
+    const [x, y] = COORDINATES[item.id] || [300, 300];
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+
+    el.addEventListener("mouseenter", () => {
+      if (!selectedId) showMarginalia(item);
+    });
+
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (selectedId === item.id) {
+        selectedId = null;
+        el.classList.remove("selected");
+        marginalia.classList.remove("visible");
+      } else {
+        document.querySelectorAll(".node.selected").forEach(n => n.classList.remove("selected"));
+        selectedId = item.id;
+        el.classList.add("selected");
+        showMarginalia(item);
+      }
+    });
+
+    canvas.appendChild(el);
+  });
+}
+
+function showMarginalia(item) {
+  document.getElementById("mLabel").textContent = item.label;
+  document.getElementById("mDate").textContent = item.date;
+  document.getElementById("mSource").textContent = item.source;
+  document.getElementById("mTheme").textContent = item.theme;
+  document.getElementById("mFreq").textContent = item.freq;
+  document.getElementById("mContext").textContent = item.context;
+  document.getElementById("mQuote").textContent = item.quote;
+  marginalia.classList.add("visible");
+}
+
+document.getElementById("mClose").addEventListener("click", () => {
+  selectedId = null;
+  document.querySelectorAll(".node.selected").forEach(n => n.classList.remove("selected"));
+  marginalia.classList.remove("visible");
+});
+
+viewport.addEventListener("click", () => {
+  if (selectedId) {
+    selectedId = null;
+    document.querySelectorAll(".node.selected").forEach(n => n.classList.remove("selected"));
+    marginalia.classList.remove("visible");
+  }
+});
+
+function applyFilters() {
+  const q = searchInput.value.trim().toLowerCase();
+  const t = themeFilter.value;
+  const y = yearFilter.value;
+  let visibleCount = 0;
+
+  document.querySelectorAll(".node").forEach((el) => {
+    const item = ARCHIVE_DATA.find(d => d.id === el.dataset.id);
+    const hay = `${item.label} ${item.date} ${item.source} ${item.context} ${item.quote}`.toLowerCase();
+    const matchQ = !q || hay.includes(q);
+    const matchT = t === "all" || item.theme === t;
+    const matchY = y === "all" || item.year === y;
+
+    if (matchQ && matchT && matchY) {
+      el.classList.remove("dimmed");
+      visibleCount++;
+    } else {
+      el.classList.add("dimmed");
+    }
+  });
+
+  document.querySelectorAll(".index-item").forEach((el) => {
+    const item = ARCHIVE_DATA.find(d => d.id === el.dataset.id);
+    const hay = `${item.label} ${item.date} ${item.source} ${item.context} ${item.quote}`.toLowerCase();
+    const matchQ = !q || hay.includes(q);
+    const matchT = t === "all" || item.theme === t;
+    const matchY = y === "all" || item.year === y;
+    el.style.display = (matchQ && matchT && matchY) ? "block" : "none";
+  });
+
+  matchCount.textContent = `${visibleCount} / ${ARCHIVE_DATA.length} clusters`;
+}
+
+searchInput.addEventListener("input", applyFilters);
+themeFilter.addEventListener("change", applyFilters);
+yearFilter.addEventListener("change", applyFilters);
+
+btnReset.addEventListener("click", () => {
+  searchInput.value = "";
+  themeFilter.value = "all";
+  yearFilter.value = "all";
+  applyFilters();
+});
+
+btnViewToggle.addEventListener("click", () => {
+  isIndexView = !isIndexView;
+  if (isIndexView) {
+    indexView.classList.add("active");
+    viewport.style.display = "none";
+    document.getElementById("legend").style.display = "none";
+    btnViewToggle.textContent = "spatial scatter view";
+    btnViewToggle.classList.add("active");
+  } else {
+    indexView.classList.remove("active");
+    viewport.style.display = "block";
+    document.getElementById("legend").style.display = "flex";
+    btnViewToggle.textContent = "analytical index / metrics";
+    btnViewToggle.classList.remove("active");
+  }
+});
+
+// Drag-to-pan on scatter viewport
+let isDragging = false, startX, startY, scrollLeft, scrollTop;
+viewport.addEventListener("mousedown", (e) => {
+  if (e.target.classList.contains("node")) return;
+  isDragging = true;
+  startX = e.pageX - viewport.offsetLeft;
+  startY = e.pageY - viewport.offsetTop;
+  scrollLeft = viewport.scrollLeft;
+  scrollTop = viewport.scrollTop;
+});
+window.addEventListener("mouseup", () => { isDragging = false; });
+viewport.addEventListener("mousemove", (e) => {
+  if (!isDragging) return;
+  e.preventDefault();
+  const x = e.pageX - viewport.offsetLeft;
+  const y = e.pageY - viewport.offsetTop;
+  viewport.scrollLeft = scrollLeft - (x - startX);
+  viewport.scrollTop = scrollTop - (y - startY);
+});
+
+// Populate Analytical Index View
+function buildIndexTables() {
+  const cBody = document.querySelector("#contributorsTable tbody");
+  CONTRIBUTORS.forEach(c => {
+    const tr = document.createElement("tr");
+    const barW = Math.round((c.count / 318) * 120);
+    tr.innerHTML = `
+      <td>${c.name}</td>
+      <td>${c.role}</td>
+      <td><span class="bar-inline" style="width:${barW}px"></span>${c.count}</td>
+      <td>${c.share}</td>
+    `;
+    cBody.appendChild(tr);
+  });
+
+  const sBody = document.querySelector("#sourcesTable tbody");
+  SOURCES_SUMMARY.forEach(s => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${s.name}</td>
+      <td>${s.span}</td>
+      <td>${s.total}</td>
+      <td>${s.media}</td>
+      <td>${s.type}</td>
+    `;
+    sBody.appendChild(tr);
+  });
+
+  const colorMap = {
+    work: "var(--c-work)",
+    personal: "var(--c-personal)",
+    berlin: "var(--c-berlin)",
+    art: "var(--c-art)",
+    meta: "var(--c-meta)"
+  };
+
+  const list = document.getElementById("allItemsList");
+  ARCHIVE_DATA.forEach(item => {
+    const div = document.createElement("div");
+    div.className = "index-item";
+    div.dataset.id = item.id;
+    div.innerHTML = `<span class="tag-dot" style="background:${colorMap[item.theme]}"></span><strong>${item.label}</strong> <span style="color:var(--muted)">(${item.date})</span>`;
+    div.addEventListener("click", () => showMarginalia(item));
+    list.appendChild(div);
+  });
+}
+
+renderNodes();
+buildIndexTables();
+applyFilters();
+</script>
+</body>
+</html>
